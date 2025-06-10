@@ -1,5 +1,79 @@
 ---
 
+### HEVC SEI Messages: The Technical Foundation
+
+In the HEVC standard, all data is organized into packets called **NAL (Network Abstraction Layer) units**. There are different types of NAL units for different kinds of data:
+
+*   **VCL (Video Coding Layer) NAL units:** Contain the actual picture data (the coded slices of I, P, and B frames). This is the bulk of the video stream.
+*   **Non-VCL NAL units:** Contain metadata and parameters required to decode the video. This includes:
+    *   **VPS, SPS, PPS:** Parameter sets that define codec profile, resolution, framerate, etc.
+    *   **SEI Messages:** The focus of our discussion.
+
+An HEVC SEI message is a specific type of non-VCL NAL unit. The HEVC specification defines a long list of standardized SEI messages, each identified by a unique number called a `payloadType`.
+
+### The Most Important SEI Messages in HEVC
+
+While the standard defines dozens of SEI message types, a few are critical for modern video workflows, especially for HDR and streaming.
+
+#### 1. Mastering Display Color Volume (payloadType 137)
+
+This is the cornerstone of **HDR10**. It describes the characteristics of the professional mastering monitor on which the video was color-graded. It contains the following information:
+
+*   **Display Primaries:** The color coordinates (CIE 1931 xy) for the red, green, and blue primaries of the monitor. This defines its **color gamut** (e.g., BT.709, DCI-P3, or BT.2020).
+*   **White Point:** The color coordinates for the monitor's white point.
+*   **Max/Min Display Mastering Luminance:** The peak brightness (in nits) and minimum black level (in nits) the monitor can produce. For example, a common value for peak brightness is 1000 nits.
+
+**Why it's critical:** Your home TV is almost certainly not identical to the professional $30,000 mastering monitor. By reading this SEI message, your TV learns the "creative boundaries" of the content and can perform intelligent **tone mapping** to adapt the video to its own capabilities, preserving the director's artistic intent as closely as possible.
+
+#### 2. Content Light Level Information (payloadType 144)
+
+This SEI message provides information about the brightness of the video content itself, not the display it was graded on. It contains two values:
+
+*   **`max_content_light_level` (MaxCLL):** The peak brightness of the single brightest pixel in the entire video stream, in nits. For example, a bright specular highlight like a glint of sun on metal might be 4000 nits.
+*   **`max_pic_average_light_level` (MaxFALL):** The maximum frame-average light level. It represents the brightest *overall frame* in the video. For example, a shot of a bright, sunny sky might have a MaxFALL of 800 nits.
+
+**Why it's critical:** This data helps the TV's tone mapping algorithm make better decisions. If the TV knows the content's peak brightness (MaxCLL) exceeds its own capabilities, it can compress the highlights gracefully instead of "clipping" them to white, which would lose all detail.
+
+> **HDR10 Explained:** The combination of a video stream using the **PQ (Perceptual Quantizer)** transfer function, **BT.2020** color primaries, and these two SEI messages (**Mastering Display** and **Content Light Level**) is what defines the **HDR10** standard.
+
+#### 3. Alternative Transfer Characteristics (payloadType 147)
+
+While HDR10 (using PQ) is dominant, there's another important HDR format: **HLG (Hybrid Log-Gamma)**. HLG is designed for broadcasting because a single HLG stream can be displayed on both newer HDR TVs and older SDR (Standard Dynamic Range) TVs.
+
+This SEI message is used to signal extra information to an HLG-aware display to optimize playback. Without it, the display just uses a default HLG curve.
+
+#### 4. Film Grain Characteristics (payloadType 19)
+
+As mentioned before, this is an efficiency feature. Instead of trying to compress noisy film grain (which costs a lot of bits), this SEI message provides a set of parameters that describe the grain. The decoder can then use a built-in grain synthesis engine to recreate a similar grain pattern on the fly. This provides a cinematic texture without bloating the file size. While defined in HEVC, this technique is even more central to the newer AV1 codec.
+
+#### 5. Buffering Period (payloadType 0) and Picture Timing (payloadType 1)
+
+These are fundamental for streaming. They provide timing information that allows the client's decoder to manage its buffer correctly. They help ensure that frames are decoded and presented at the correct time, preventing stutter (buffer underrun) or excessive latency.
+
+### User-Registered vs. Unregistered SEI Messages
+
+The HEVC standard provides a way for companies to embed their own proprietary data into the video stream using "unregistered" SEI messages.
+
+A famous example of this is **Dolby Vision**. Dolby Vision's dynamic metadata (which provides scene-by-scene or even frame-by-frame instructions for tone mapping) is often carried within these unregistered SEI messages. A standard HEVC decoder will simply ignore this data, but a Dolby Vision-certified decoder will read it and use it to produce a superior HDR image.
+
+### Practical Example with `x265` and `FFmpeg`
+
+Let's look at the command-line parameters again, but now connect them directly to the SEI `payloadType`.
+
+```bash
+ffmpeg -i input.mov -c:v libx265 \
+  -x265-params "master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,300" \
+  output_hdr10.mp4
+```
+
+*   **`master-display=...`**: This instructs `x265` to generate an SEI message with **`payloadType` 137** containing the specified mastering display values.
+*   **`max-cll=1000,300`**: This instructs `x265` to generate an SEI message with **`payloadType` 144** setting MaxCLL to 1000 and MaxFALL to 300.
+
+When you run this command, `x265` creates the VCL units (the picture) and also carefully crafts and inserts these non-VCL NAL units (the SEI messages) into the final `output_hdr10.mp4` bitstream, ready for any HDR10-compliant player to read.
+
+
+---
+
 ### What is HDR10+?
 
 **HDR10+** is an open-standard, dynamic HDR format developed primarily by Samsung, with partners like Panasonic and 20th Century Fox (now part of Disney). As the name implies, it takes the baseline HDR10 standard and adds a "+" feature to it.
