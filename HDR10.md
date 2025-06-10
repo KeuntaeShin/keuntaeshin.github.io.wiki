@@ -126,9 +126,100 @@ This architecture is highly efficient, as content creators can produce a single 
 
 In conclusion, **HDR10+ is a high-quality HDR standard designed to overcome the limitations of HDR10 by adding scene-by-scene optimization, putting it in direct competition with Dolby Vision.**
 
+---
 
+<img src="https://github.com/user-attachments/assets/32c1047f-3659-4c44-878b-e2267de0439e" alt="test" width="70%">
 
-> <img src="https://github.com/user-attachments/assets/32c1047f-3659-4c44-878b-e2267de0439e" alt="test" width="70%">
+---
+
+### Overview: The Structure of an HDR10+ SEI Message
+
+HDR10+ information is embedded within an HEVC **SEI (Supplemental Enhancement Information)** NAL unit. This structure has several layers:
+
+1.  **HEVC NAL Unit Header:** Identifies this packet of data as an SEI message.
+2.  **SEI Payload Header:** Defines the SEI message type (`payloadType`) and its size (`payloadSize`).
+3.  **HDR10+ Data Payload:** The section containing the actual dynamic metadata.
+
+Now, let's build a concrete byte-level example based on this structure.
+
+### Byte-Level Example (in Hexadecimal)
+
+Below is a hypothetical example of an SEI message carrying the HDR10+ dynamic metadata for a single scene.
+
+```
+4E 01 EF 19 B5 00 3C 04 01 01 40 1F 28 F0 8D 80 43 70 50 40 43 82 00 86 43 C0
+```
+
+Let's break down what these 27 bytes mean, step-by-step.
+
+---
+
+### Byte-by-Byte Analysis
+
+#### 1. NAL Unit Header (2 Bytes)
+
+```
+4E 01
+```
+
+*   `4E 01`: This indicates that the NAL unit is a **`PREFIX_SEI_NUT` (NAL unit type 39)**. This is a signal within the HEVC bitstream that says, "SEI information starts now."
+
+#### 2. SEI Payload Header (2 Bytes)
+
+```
+EF 19
+```
+
+*   `EF`: **`payloadType` = 239 (0xEF)**. This signifies that the SEI message type is 239. Type 239 is reserved for "user-registered" messages, and it has been agreed upon that HDR10+ will use this type.
+*   `19`: **`payloadSize` = 25 (0x19)**. This indicates that the total size of the following HDR10+ data payload is 25 bytes.
+
+#### 3. HDR10+ Data Payload (25 Bytes)
+
+This is where the actual HDR10+ information resides.
+
+```
+B5 00 3C 04 01 01 40 1F 28 F0 8D 80 43 70 50 40 43 82 00 86 43 C0
+```
+
+Let's dissect this part according to the ST 2094-40 standard.
+
+**A. Registration Info (Identifier)**
+
+```
+B5 00 3C
+```
+
+*   `B5`: **`itu_t_t35_country_code` = 181 (0xB5)**. This is the country code for the United States, as defined by the ITU-T T.35 standard. HDR10+ uses this code.
+*   `00 3C`: **`terminal_provider_code` = 60 (0x003C)**. This is a unique number that identifies the organization **"HDR10+ Technologies, LLC"**. In essence, this part unambiguously states, "This data belongs to HDR10+."
+
+**B. Dynamic Metadata**
+
+```
+04 01 01 40 1F 28 F0 8D 80 43 70 50 40 43 82 00 86 43 C0
+```
+
+*   `04`: **`application_identifier` = 4**. Indicates this is for the HDR10+ application.
+*   `01`: **`application_version` = 1**. Signifies version 1 of the HDR10+ metadata.
+*   `01`: **`num_windows` = 1**. Means there is one processing window for tone mapping, which typically refers to the entire screen.
+*   `40 1F 28 ...` onwards: This is the core of the **scene-by-scene tone mapping information**. These values instruct the TV on how to render the current scene.
+    *   **`targeted_system_display_maximum_luminance`**: The target display's peak brightness for which this scene is optimized (e.g., 1000 nits).
+    *   **`maxscl`**: The maximum signal values for the R, G, and B channels in this scene.
+    *   **`average_maxrgb`**: The average brightness of the frame for this scene.
+    *   **`bezier_curve_anchors`, `knee_point_x`, `knee_point_y`**: This is the most critical part. These are the control points that define a **tone mapping curve**. The TV uses these values to generate a non-linear curve to precisely map the source video's luminance range to its own display capabilities. The complex hexadecimal values above are the mathematical parameters for drawing this curve.
+
+### Summary
+
+| Section | Hex Value (Example) | Meaning |
+| :--- | :--- | :--- |
+| **NAL Header** | `4E 01` | Start of an HEVC SEI message |
+| **SEI Header** | `EF 19` | Type 239 (HDR10+), size 25 bytes |
+| **HDR10+ Identifier** | `B5 00 3C` | USA (B5), HDR10+ Org (003C) |
+| **HDR10+ Metadata** | `04 01 01 ...` | Application info and parameters for the scene's tone mapping curve |
+
+Because this metadata is dynamic, a new SEI message with **completely different byte values** will be embedded in the bitstream whenever the scene in the movie changes—for example, from a dark cave to a bright beach.
+
+Analyzing such a complex byte stream by hand is difficult, which is why professionals use specialized tools like a **bitstream analyzer** to parse this data and display it in a human-readable format.
+
 
 
 2. Tool
